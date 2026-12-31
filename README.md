@@ -6,8 +6,9 @@
     <img src="assets/miso-logo.svg" alt="Miso" width="200" />
   </picture>
   <p>
-    <strong>面向个人与 AI 智能体的自托管多模态资料箱</strong><br />
-    收纳短视频、播客、图片、文档与随手备注，沉淀为可检索的本地文本层，并通过 MCP 供任意智能体直接读取。
+    <strong>自托管的抖音转发收纳台与个人多模态资料箱</strong><br />
+    刷抖音时随手私信转发，自动下载无水印原件、转出语音逐字稿并支持画面框选识字；<br />
+    接入 MCP 后，你的 AI 智能体可以直接读懂你收藏的视频、图文、播客与备注。
   </p>
   <p>
     <img src="https://img.shields.io/badge/v0.1.0-152256?style=flat-square" alt="v0.1.0" />
@@ -17,10 +18,10 @@
     <img src="https://img.shields.io/badge/License-MIT-64748b?style=flat-square" alt="MIT" />
   </p>
   <p>
-    <a href="#使用场景">使用场景</a> ·
+    <a href="#核心体验从刷抖音到交给-ai">核心体验</a> ·
     <a href="#安装与启动">安装与启动</a> ·
+    <a href="#接入抖音私信转发">接入抖音</a> ·
     <a href="#连接-ai-智能体mcp">连接 MCP</a> ·
-    <a href="#可选开启抖音私信采集">抖音采集</a> ·
     <a href="#设计取舍与资源实测">设计取舍与资源实测</a> ·
     <a href="docs/models.md">模型配置</a>
   </p>
@@ -29,36 +30,43 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/miso-detail.png" alt="Miso 视频详情、语音逐字稿与框选识字" width="100%" />
+  <img src="docs/screenshots/miso-detail.png" alt="Miso 抖音视频详情、语音逐字稿与框选识字" width="100%" />
 </p>
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/miso-podcast.png" alt="播客音频与转写" width="100%" /><br />
-      <sub>播客音频、文件收纳与逐字稿展开</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="docs/screenshots/miso-spotlight.png" alt="Spotlight 全局搜索" width="100%" /><br />
       <sub><code>Ctrl+K</code> Spotlight 全文检索（标题、备注、逐字稿、框选 OCR）</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/miso-podcast.png" alt="播客音频与文件收纳" width="100%" /><br />
+      <sub>不止于抖音：同样支持播客音频、PDF、文档与笔记收纳</sub>
     </td>
   </tr>
 </table>
 
-## 使用场景
+## 核心体验：从刷抖音到交给 AI
 
-日常刷到的视频、截图和 AI 生成的播客往往散落在不同软件里，收藏之后很难再搜到，想让 AI 帮着看又得手动复述一遍。Miso 把这些多模态内容统一收进本地目录，自动转成结构化文本层，同时保持阅读界面克制、干净。
+刷抖音时收藏夹几乎都会吃灰——视频里讲过的观点搜不到、暂停画面里的文字抄不动，想发给 AI 讨论还得自己复述半天。Miso 做的就是把「刷到」和「用起来」之间的阻力打平：
 
-- **短视频转逐字稿与框选识字**：自动下载音视频并提取带时间戳的语音逐字稿；在视频暂停画面或任意图片上拖框即可局部 OCR 并自动复制，适合摘录代码、表格、书单或 PPT。
-- **反杀断章引流的 AI 短剧**：刷到演到一半断章、引导去小程序充值的 AI 短剧，转发给 Miso 转出完整台词后，直接让接上 MCP 的智能体读完接着聊——「咱俩自己写结局，想让谁后悔就让谁后悔，想让谁跪就让谁跪。」
-- **不只是抖音，也是私人云端多模态资料箱**：把 `MISO_ENABLE_DOUYIN=0` 关掉后，Miso 可以完全作为独立的个人资料箱使用——把 AI 生成的播客音频、长文调研、PDF、Office 文档、截图和随手备注都放进来，配合公网访问在手机和电脑之间随时回听、回看与检索。
+```text
+手机刷抖音 → 私信转发给接收号 → Miso 自动下载原件（视频 / 图文 / 实况）
+          → 自动清洗标题与标签 + 提取语音逐字稿 + 随时框选画面识字
+          → 本地全文秒搜，或通过 MCP 直接交给你的 AI 智能体阅读和讨论
+```
+
+- **随手转发即入库，零整理负担**：刷到干货、设计参考、教程切片或图文实况，在抖音里顺手点一下「转发私信」，无需复制链接、无需切 App。几秒到几分钟后，原件和带时间戳的完整逐字稿就已经躺在 Miso 里。
+- **画面框选识字（0 Token）**：遇到视频里一闪而过的代码、书单、参数表或截图文字，暂停后直接拖框识别并自动复制，识别结果同时进入全文搜索索引。
+- **反杀断章引流的 AI 短剧**：刷到演到一半故意断章、诱导去小程序充值的 AI 短剧，转发给 Miso 转出完整台词后，直接让接上 MCP 的智能体读完接着聊——「咱俩自己写结局，想让谁后悔就让谁后悔，想让谁跪就让谁跪。」
+- **不止于抖音，也能当云端多模态资料箱**：哪怕把 `MISO_ENABLE_DOUYIN=0` 关掉，Miso 同样适合作为个人云端资料箱——把 AI 生成的播客音频、PDF、Office 文档、截图和随手备注收在一起，在手机和电脑之间随时回听、查阅和检索。
 
 ## 使用方式
 
 | 方式 | 适用环境 | 说明 |
 |---|---|---|
-| **本地网页端** | 个人电脑（Windows / macOS / Linux） | 启动后访问 `http://127.0.0.1:8788`，默认免登录，全部数据留在本地硬盘。 |
-| **服务器网页端（公网访问）** | 家庭服务器 / NAS / 轻量云主机 | 配置 `MISO_AUTH_TOKEN` 与反向代理（Caddy / Nginx / Cloudflare Tunnel），即可在手机、电脑与云端智能体之间共享同一份资料箱与播客库，是日常体验最顺手的方式。 |
+| **服务器网页端（公网访问）** | 家庭服务器 / NAS / 轻量云主机 | 配合手机刷抖音转发最顺手的方式。设置 `MISO_AUTH_TOKEN` 与反向代理（Caddy / Nginx / Cloudflare Tunnel）后，手机随时转发、外出打开网页直接看转写和听 AI 播客，并与云端智能体共享同一份资料库。 |
+| **本地网页端** | 个人电脑（Windows / macOS / Linux） | 启动后访问 `http://127.0.0.1:8788`，默认免登录，全部数据与原件保存在本地硬盘。 |
 | **独立桌面端** *(规划中)* | 桌面常驻小窗用户 | 计划在后续版本提供独立桌面壳、克制的深色外描边与专属启动动画。 |
 
 ## 安装与启动
@@ -71,7 +79,7 @@
 请帮我部署仓库 https://github.com/newspidernet-star/miso 。
 先阅读仓库中的 skills/miso/SKILL.md 和 .env.example，然后按我的环境完成：
 1. 克隆仓库并安装依赖（默认使用本地 0-Key 方案 local_sherpa + local_rapidocr，或按我提供的 API 配置）；
-2. 生成 .env（若部署在公网服务器，请同时生成强随机 MISO_AUTH_TOKEN）；
+2. 生成 .env（如启用抖音私信转发请帮我配好 MISO_ENABLE_DOUYIN=1；如部署在公网服务器请生成强随机 MISO_AUTH_TOKEN）；
 3. 运行 python worker.py test-providers 检查依赖与模型配置；
 4. 启动服务并将 mcp_server.py 接入你的 MCP 配置。
 ```
@@ -85,7 +93,7 @@ git clone https://github.com/newspidernet-star/miso.git
 cd miso
 cp .env.example .env
 
-# 安装默认本地 0-Key 语音转写与 OCR 依赖（仅收纳文字/文档时可跳过）
+# 安装默认本地 0-Key 语音转写、OCR 与 Playwright 依赖
 pip install -r requirements.txt
 
 # 检查环境并启动
@@ -94,6 +102,25 @@ python server.py --host 127.0.0.1 --port 8788
 ```
 
 Windows 可直接运行 `start-miso.bat`，macOS / Linux 可运行 `./start-miso.sh`。
+
+## 接入抖音私信转发
+
+连接抖音是 Miso 最核心的日常用法。建议准备一个不常用的抖音小号作为「接收号」，平时用主力账号刷到好内容直接私信转发给它：
+
+1. **安装浏览器内核**：`playwright install chromium`
+2. **在 `.env` 开启抖音采集**（默认推荐 `interval` 间歇模式，空闲零占用；内存宽裕的服务器可选 `realtime` 实时秒收）：
+
+```dotenv
+MISO_ENABLE_DOUYIN=1
+MISO_DOUYIN_MODE=interval
+MISO_DOUYIN_POLL_MINUTES=10
+```
+
+3. **登录接收号**：运行 `python -m douyin login` 扫码登录；如果部署在无桌面的 Linux 服务器上，可以直接在 Miso 网页右上角「系统体检 → 抖音接收台」里原地扫码或拖动滑块完成验证。
+4. **锁定发送人白名单**：运行 `python -m douyin list-chats` 查看私信会话，把允许自动收纳的账号（例如你自己的主力号）填进 `.env` 的 `MISO_DOUYIN_ALLOWED_SENDERS`。**白名单为空时默认拒收所有消息**，避免陌生人私信和系统通知混进资料库。
+5. **启动采集**：`python -m douyin run`
+
+*(如果不使用抖音转发，保持 `MISO_ENABLE_DOUYIN=0` 即可，Miso 会自动隐藏抖音接收台入口，作为纯多模态资料箱运行。)*
 
 ## 连接 AI 智能体（MCP）
 
@@ -118,30 +145,13 @@ Windows 可直接运行 `start-miso.bat`，macOS / Linux 可运行 `./start-miso
 
 | 工具 | 用途 |
 |---|---|
-| `list_miso_recent` | 按时间列出近期记录摘要（支持按标签、关键词过滤） |
+| `list_miso_recent` | 按时间列出近期转发与收纳摘要（支持按标签、关键词过滤） |
 | `search_miso` | 全文搜索标题、标签、作者、本人备注、逐字稿与框选 OCR |
 | `get_miso_item` | 读取单条记录的分层 Markdown（原作者文案 / 逐字稿 / OCR / 本人备注） |
 | `get_miso_media` | 按需获取视频、音频、图片与选帧原件地址（仅需要看画面细节时调用） |
 | `create_miso_item` | 从智能体向 Miso 写入新笔记、链接或整理好的文稿 |
 
 将 [`skills/miso/SKILL.md`](skills/miso/SKILL.md) 一并配置给智能体，可获得更稳定的调用习惯。
-
-## 可选：开启抖音私信采集
-
-抖音采集默认关闭（`MISO_ENABLE_DOUYIN=0`）。如需通过转发私信自动入库：
-
-1. 安装浏览器内核：`playwright install chromium`
-2. 在 `.env` 开启采集开关并选择资源模式：
-
-```dotenv
-MISO_ENABLE_DOUYIN=1
-MISO_DOUYIN_MODE=interval
-MISO_DOUYIN_POLL_MINUTES=10
-```
-
-3. 扫码登录：`python -m douyin login`（服务器无桌面环境可在 Miso 网页右上角「系统体检 → 抖音接收台」原地扫码或拖动滑块）
-4. 配置发送人白名单：运行 `python -m douyin list-chats` 查看私信会话，将允许收纳的账号填入 `.env` 的 `MISO_DOUYIN_ALLOWED_SENDERS`。**白名单为空时默认拒收全部消息**，避免陌生人私信与系统通知污染资料库。
-5. 启动采集：`python -m douyin run`
 
 ## 模型配置
 
@@ -151,15 +161,15 @@ MISO_DOUYIN_POLL_MINUTES=10
 
 ## 设计取舍与资源实测
 
-### 内容整理原则
+### 针对抖音内容的整理原则
 
 - **标题清洗**：自动剔除抖音分享口令、冗余 URL 与尾部截断的半个 `#tag`，同时保留原作者的换行结构与完整文案。
-- **标签来源隔离**：将原作者自带标签（`author_tags`）与本人手动标签（`user_tags`）分开存储，避免流量标签混入个人分类。
-- **原文与本人备注分层**：原始文案、逐字稿与 OCR 忠实留存；个人想法与时间戳便签独立存放在 `user_notes`，互不覆盖。
+- **标签来源隔离**：将原作者自带的流量标签（`author_tags`）与本人手动标签（`user_tags`）分开存储，不让 `#热门 #推荐` 污染个人分类。
+- **原文与本人备注分层**：原始文案、逐字稿与框选 OCR 忠实留存；个人想法与时间戳便签独立存放在 `user_notes`，互不覆盖。
 
-### 无头浏览器真实资源占用（2C8G Linux 实测）
+### 抖音无头浏览器真实资源占用（2C8G Linux 实测）
 
-如果开启可选的抖音私信采集，建议先了解 Chromium 在真实服务器上的资源消耗。此前曾按经验估算「停留在空白页并拦截视频流后仅占 300–400 MB」，但在 **2 核 8 GB Linux 服务器**上通过 `/proc/smaps` 连续实测 18 分钟后，实测数据如下：即使停留在 `/user/self` 且拦截全部视频 CDN，抖音网页 SPA 冷启动仍需约 `860 MB`，运行十几分钟后会上升至约 `1.5 GB` 内存与约 `35%` CPU。
+开启抖音私信采集前，建议先了解 Chromium 在真实服务器上的资源消耗。此前曾按经验估算「停留在空白页并拦截视频流后仅占 300–400 MB」，但在 **2 核 8 GB Linux 服务器**上通过 `/proc/smaps` 连续实测 18 分钟后，实测数据如下：即使停留在 `/user/self` 且拦截全部视频 CDN，抖音网页 SPA 冷启动仍需约 `860 MB`，运行十几分钟后会上升至约 `1.5 GB` 内存与约 `35%` CPU。
 
 因此采集器提供两种模式按硬件自选：
 
