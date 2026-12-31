@@ -342,7 +342,6 @@ def event_label(event_type: str, detail: str | None = None) -> str:
         "collected": "收纳资料",
         "title_added": "添加标题",
         "note_added": "添加本人备注",
-        "ai_analysis_saved": "写入 AI 理解",
         "ocr_completed": "完成图片 OCR",
         "frame_saved": "保存人工选帧",
         "assets_preserved": "保留原件到媒体库",
@@ -797,124 +796,6 @@ def _collect_item_tags(draft: dict, review: dict, job: dict | None = None) -> li
     return combined
 
 
-def _load_ai_analyses(review: dict) -> list[dict]:
-    """Return normalized layered AI understanding entries (never mixed with user_notes)."""
-    raw = review.get("ai_analyses")
-    if not isinstance(raw, list):
-        return []
-    out: list[dict] = []
-    for entry in raw:
-        if not isinstance(entry, dict):
-            continue
-        content = str(entry.get("content") or "").strip()
-        if not content:
-            continue
-        out.append({
-            "id": str(entry.get("id") or f"ai-{len(out) + 1}"),
-            "title": str(entry.get("title") or "").strip()[:120],
-            "content": content,
-            "source_agent": str(entry.get("source_agent") or "AI Agent").strip()[:80],
-            "model": str(entry.get("model") or "").strip()[:80],
-            "tags": [str(t).strip().lstrip("#")[:24] for t in (entry.get("tags") or []) if str(t or "").strip()][:16],
-            "created_at": entry.get("created_at") or "",
-            "updated_at": entry.get("updated_at") or entry.get("created_at") or "",
-        })
-    return out
-
-
-def save_ai_analysis(
-    item_id: str,
-    content: str,
-    *,
-    title: str = "",
-    source_agent: str = "",
-    model: str = "",
-    tags: list[str] | None = None,
-    analysis_id: str = "",
-) -> dict:
-    """Persist an AI agent's understanding into review/<id>.json strictly separate from user_notes."""
-    clean_content = str(content or "").strip()
-    if not clean_content:
-        raise RuntimeError("AI 理解正文不能为空")
-    if len(clean_content.encode("utf-8")) > 120_000:
-        raise RuntimeError("AI 理解正文过长（上限 120 KB）")
-    clean_title = " ".join(str(title or "").split())[:120]
-    clean_agent = " ".join(str(source_agent or "AI Agent").split())[:80] or "AI Agent"
-    clean_model = " ".join(str(model or "").split())[:80]
-    clean_tags: list[str] = []
-    if isinstance(tags, list):
-        seen = set()
-        for t in tags:
-            val = str(t or "").strip().lstrip("#")[:24]
-            if val and val.lower() not in seen:
-                seen.add(val.lower())
-                clean_tags.append(val)
-    ts = now_iso()
-    with STATE_LOCK:
-        state = load_review(item_id)
-        entries = _load_ai_analyses(state)
-        saved_entry = None
-        if analysis_id:
-            for existing in entries:
-                if existing["id"] == analysis_id:
-                    existing["title"] = clean_title
-                    existing["content"] = clean_content
-                    existing["source_agent"] = clean_agent
-                    existing["model"] = clean_model
-                    existing["tags"] = clean_tags
-                    existing["updated_at"] = ts
-                    saved_entry = existing
-                    break
-        if saved_entry is None:
-            saved_entry = {
-                "id": analysis_id or f"ai-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3)}",
-                "title": clean_title,
-                "content": clean_content,
-                "source_agent": clean_agent,
-                "model": clean_model,
-                "tags": clean_tags,
-                "created_at": ts,
-                "updated_at": ts,
-            }
-            entries.insert(0, saved_entry)
-        entries = entries[:50]
-        state["ai_analyses"] = entries
-        state["item_id"] = item_id
-        state["updated_at"] = ts
-        state.setdefault("events", []).append({
-            "event_id": f"ev-{datetime.now().strftime('%Y%m%d%H%M%S%f')}",
-            "type": "ai_analysis_saved",
-            "detail": f"{clean_agent}{f' ({clean_model})' if clean_model else ''}",
-            "significant": True,
-            "at": ts,
-        })
-        state["events"] = state["events"][-500:]
-        atomic_json(REVIEW_DIR / f"{item_id}.json", state)
-    _SEARCH_INDEX_CACHE["ts"] = 0.0
-    return {"ok": True, "analysis": saved_entry, "ai_analyses": entries}
-
-
-def delete_ai_analysis(item_id: str, analysis_id: str) -> dict:
-    aid = str(analysis_id or "").strip()
-    if not aid:
-        raise RuntimeError("缺少 analysis_id")
-    ts = now_iso()
-    removed = 0
-    with STATE_LOCK:
-        state = load_review(item_id)
-        entries = _load_ai_analyses(state)
-        kept = [e for e in entries if e["id"] != aid]
-        removed = len(entries) - len(kept)
-        if removed:
-            state["ai_analyses"] = kept
-            state["item_id"] = item_id
-            state["updated_at"] = ts
-            atomic_json(REVIEW_DIR / f"{item_id}.json", state)
-    if removed:
-        _SEARCH_INDEX_CACHE["ts"] = 0.0
-    return {"ok": True, "removed": removed, "ai_analyses": kept}
-
-
 def normalized_source_items(draft: dict) -> tuple[list[dict], bool]:
     """Return ordered v3 material/note entries without rewriting old drafts."""
     raw_items = draft.get("source_items")
@@ -1060,7 +941,6 @@ def build_item(draft: dict, job: dict, review: dict, batch: dict, include_detail
     media = media_summary(item_id, draft, job)
     notes = user_notes(draft)
     all_tags, author_tags, user_tags = _collect_item_tags_split(draft, review, job)
-    ai_analyses = _load_ai_analyses(review)
     media_author = ""
     if isinstance(job, dict):
         jmedia = job.get("media") or {}
@@ -1087,7 +967,6 @@ def build_item(draft: dict, job: dict, review: dict, batch: dict, include_detail
         "user_tags": user_tags,
         "user_note_count": len(notes),
         "user_note_preview": (notes[0]["text"][:160] if notes else ""),
-        "ai_analysis_count": len(ai_analyses),
         "media": media,
         "review": review,
     }
@@ -1164,7 +1043,6 @@ def build_item(draft: dict, job: dict, review: dict, batch: dict, include_detail
         result.update({
             "raw_text": draft.get("raw_text") or job.get("raw_text") or "",
             "user_notes": notes,
-            "ai_analyses": ai_analyses,
             "canonical_urls": draft.get("canonical_urls") or job.get("canonical_urls") or [],
             "timeline": blocks,
             "error": job.get("error"),
@@ -1283,12 +1161,6 @@ def _get_search_docs() -> list[dict]:
         notes_text = " ".join(
             str(n.get("text") if isinstance(n, dict) else n or "") for n in notes_list
         ).strip() or str(summary.get("user_note_preview") or "")
-        ai_list = src.get("ai_analyses") or []
-        ai_text = " ".join(
-            f"{a.get('title') or ''} {a.get('content') or ''}".strip()
-            for a in ai_list
-            if isinstance(a, dict)
-        ).strip()
         timeline = src.get("timeline") or []
         asr_parts, ocr_parts, crop_parts = [], [], []
         for seg in timeline:
@@ -1356,11 +1228,10 @@ def _get_search_docs() -> list[dict]:
             "author_text": author_text,
             "attach_text": attach_text,
             "notes_text": notes_text,
-            "ai_text": ai_text,
             "asr_text": asr_text,
             "ocr_text": ocr_text,
             "crop_text": crop_text,
-            "combined": f"{title} {tags_text} {author_text} {attach_text} {raw_text} {notes_text} {ai_text} {crop_text} {asr_text} {ocr_text}".lower(),
+            "combined": f"{title} {tags_text} {author_text} {attach_text} {raw_text} {notes_text} {crop_text} {asr_text} {ocr_text}".lower(),
             "preview_text": preview_text,
             "cover_url": cover_url,
             "video_url": video_url,
@@ -1383,7 +1254,6 @@ def search_items(query: str, limit: int = 40) -> list[dict]:
             ("标签", d["tags_text"]),
             ("作者", d.get("author_text") or ""),
             ("备注", d["notes_text"]),
-            ("AI 理解", d.get("ai_text") or ""),
             ("附件", d.get("attach_text") or ""),
             ("框选", d.get("crop_text") or ""),
             ("转写", d["asr_text"]),
@@ -1413,14 +1283,13 @@ def search_items(query: str, limit: int = 40) -> list[dict]:
             "snippet": snippet,
             "preview_text": "\n\n".join(
                 f"【{lbl}】{_build_preview_excerpt(val, tokens, radius=65, max_chars=230)}"
-                for lbl, val in [("AI 理解", d.get("ai_text") or ""), ("框选", d.get("crop_text") or ""), ("备注", d["notes_text"]), ("转写", d["asr_text"]), ("OCR", d["ocr_text"]), ("正文", d["raw_text"])]
+                for lbl, val in [("框选", d.get("crop_text") or ""), ("备注", d["notes_text"]), ("转写", d["asr_text"]), ("OCR", d["ocr_text"]), ("正文", d["raw_text"])]
                 if val and (not tokens or any(tok in val.lower() for tok in tokens))
             )[:500] or d["preview_text"],
             "cover_url": d["cover_url"],
             "video_url": d["video_url"],
             "has_asr": bool(d["asr_text"]),
             "has_ocr": bool(d["ocr_text"]),
-            "has_ai": bool(d.get("ai_text")),
         })
     return results
 
@@ -2735,32 +2604,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error_json(str(exc), HTTPStatus.CONFLICT)
         return self.send_static(path)
 
-    def do_DELETE(self):
-        parsed = urlparse(self.path)
-        path = unquote(parsed.path)
-        if not self._enforce_auth(path, is_api=True):
-            return
-        match = re.fullmatch(r"/api/items/([^/]+)/ai-analysis(?:/([^/]+))?", path)
-        if not match:
-            return self.send_error_json("接口不存在", HTTPStatus.NOT_FOUND)
-        item_id, aid_in_path = match.groups()
-        if not load_item(item_id):
-            return self.send_error_json("记录不存在", HTTPStatus.NOT_FOUND)
-        query = parse_qs(parsed.query, keep_blank_values=True)
-        analysis_id = aid_in_path or (query.get("id") or query.get("analysis_id") or [""])[0]
-        if not analysis_id:
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if 0 < length <= 65536:
-                    body = json.loads(self.rfile.read(length) or b"{}")
-                    analysis_id = str(body.get("id") or body.get("analysis_id") or "")
-            except Exception:
-                pass
-        try:
-            return self.send_json(delete_ai_analysis(item_id, analysis_id))
-        except RuntimeError as exc:
-            return self.send_error_json(str(exc), HTTPStatus.BAD_REQUEST)
-
     def do_POST(self):
         path = unquote(urlparse(self.path).path)
         if path == "/api/auth/login":
@@ -2871,7 +2714,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error_json("请求格式错误")
             except Exception as exc:
                 return self.send_error_json(f"输入转发失败：{exc}", HTTPStatus.BAD_GATEWAY)
-        match = re.fullmatch(r"/api/items/([^/]+)/(copy|dispatch|outcome|rename|text|note|tags|frame|ocr|handoff|preserve|retry-asr|ocr-crop|ocr-delete|unarchive|ai-analysis|ai-analysis-delete)", path)
+        match = re.fullmatch(r"/api/items/([^/]+)/(copy|dispatch|outcome|rename|text|note|tags|frame|ocr|handoff|preserve|retry-asr|ocr-crop|ocr-delete|unarchive)", path)
         if not match:
             return self.send_error_json("接口不存在", HTTPStatus.NOT_FOUND)
         item_id, action = match.groups()
@@ -2880,27 +2723,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error_json("记录不存在", HTTPStatus.NOT_FOUND)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            max_len = 12_000_000 if action == "ocr-crop" else (600_000 if action in ("text", "ai-analysis") else 65536)
+            max_len = 12_000_000 if action == "ocr-crop" else (600_000 if action == "text" else 65536)
             if length > max_len:
                 return self.send_error_json("请求过大", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             body = json.loads(self.rfile.read(length) or b"{}")
         except (ValueError, json.JSONDecodeError):
             return self.send_error_json("请求格式错误")
         try:
-            if action == "ai-analysis":
-                result = save_ai_analysis(
-                    item_id,
-                    str(body.get("content") or ""),
-                    title=str(body.get("title") or ""),
-                    source_agent=str(body.get("source_agent") or body.get("agent") or "AI Agent"),
-                    model=str(body.get("model") or ""),
-                    tags=body.get("tags") if isinstance(body.get("tags"), list) else None,
-                    analysis_id=str(body.get("id") or body.get("analysis_id") or ""),
-                )
-                return self.send_json(result)
-            if action == "ai-analysis-delete":
-                result = delete_ai_analysis(item_id, str(body.get("id") or body.get("analysis_id") or ""))
-                return self.send_json(result)
             if action == "ocr-delete":
                 result = ocr_delete_entry(item_id, str(body.get("asset_id") or ""), str(body.get("text") or ""))
                 return self.send_json(result)

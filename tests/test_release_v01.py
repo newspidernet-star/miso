@@ -179,7 +179,7 @@ def test_cold_start_server_auth_ai_and_mcp() -> None:
             st_dy, _, _ = http_json(f"{base}/api/douyin-login/status", headers=auth_hdr)
             assert st_dy == 403
 
-            # 3. Intake + User Note + Layered AI Analysis write-back + Search indexing
+            # 3. Intake + User Note + Tag Provenance + Search indexing
             st_in, in_resp, _ = http_json(
                 f"{base}/api/intake",
                 method="POST",
@@ -187,45 +187,27 @@ def test_cold_start_server_auth_ai_and_mcp() -> None:
                 body={
                     "title": "断章 AI 短剧测试样本",
                     "text": "男主刚拿出合同，画面突然切到充值弹窗。#AI短剧 #反转",
-                    "note": "本人备注：一定要保留原话不被 AI 覆盖",
+                    "note": "本人备注：麒麟反杀，一定要保留原话",
                 },
             )
             assert st_in == 200 and in_resp["ok"] is True
             item_id = in_resp["intake"]["id"]
 
-            # Write back ✦ AI 理解
-            st_ai, ai_resp, _ = http_json(
-                f"{base}/api/items/{item_id}/ai-analysis",
-                method="POST",
-                headers=auth_hdr,
-                body={
-                    "title": "自写大结局",
-                    "source_agent": "TestAgent",
-                    "model": "test-model",
-                    "content": "咱俩自己写结局：反派当场认怂，核心关键词：麒麟反杀。",
-                },
-            )
-            assert st_ai == 200 and ai_resp["ok"] is True
-            analysis_id = ai_resp["analysis"]["id"]
-
-            # Verify strict 3-layer separation
+            # Verify strict separation between author copy/tags and user notes
             st_det, det_resp, _ = http_json(f"{base}/api/items/{item_id}", headers=auth_hdr)
             assert st_det == 200
             item = det_resp["item"]
             assert len(item["user_notes"]) == 1
-            assert "一定要保留原话" in item["user_notes"][0]["text"]
-            assert len(item["ai_analyses"]) == 1
-            assert "麒麟反杀" in item["ai_analyses"][0]["content"]
+            assert "麒麟反杀" in item["user_notes"][0]["text"]
             assert "AI短剧" in item["author_tags"]
 
-            # Spotlight search indexes ✦ AI 理解
+            # Spotlight search finds user notes & captions
             st_q, q_resp, _ = http_json(f"{base}/api/search?q=%E9%BA%92%E9%BA%9F%E5%8F%8D%E6%9D%80", headers=auth_hdr)
             assert st_q == 200 and q_resp["total"] == 1
             assert q_resp["items"][0]["id"] == item_id
-            assert q_resp["items"][0]["match_field"] == "AI 理解"
-            assert q_resp["items"][0]["has_ai"] is True
+            assert q_resp["items"][0]["match_field"] == "备注"
 
-            # 4. MCP stdio server end-to-end JSON-RPC 2.0
+            # 4. MCP stdio server end-to-end JSON-RPC 2.0 (read + push tools)
             mcp_env = env.copy()
             mcp_env["MISO_BASE_URL"] = base
             rpc_lines = [
@@ -235,12 +217,10 @@ def test_cold_start_server_auth_ai_and_mcp() -> None:
                 json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_miso_recent", "arguments": {"limit": 5}}}),
                 json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_miso_item", "arguments": {"item_id": item_id}}}),
                 json.dumps({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {
-                    "name": "save_miso_ai_analysis",
+                    "name": "create_miso_item",
                     "arguments": {
-                        "item_id": item_id,
-                        "title": "MCP 二次沉淀",
-                        "source_agent": "MCPTest",
-                        "content": "通过 MCP 写回的新理解。",
+                        "title": "智能体推送的简报",
+                        "text": "这是一条由 AI 智能体推送到 Miso 资料箱的新记录。",
                     },
                 }}),
             ]
@@ -254,19 +234,15 @@ def test_cold_start_server_auth_ai_and_mcp() -> None:
             by_id = {r["id"]: r for r in responses}
             assert by_id[1]["result"]["serverInfo"]["name"] == "miso"
             tool_names = {t["name"] for t in by_id[2]["result"]["tools"]}
-            assert {"list_miso_recent", "search_miso", "get_miso_item", "get_miso_media", "save_miso_ai_analysis", "create_miso_item"} <= tool_names
+            assert tool_names == {"list_miso_recent", "search_miso", "get_miso_item", "get_miso_media", "create_miso_item"}
             recent_data = json.loads(by_id[3]["result"]["content"][0]["text"])
             assert recent_data["count"] == 1 and recent_data["items"][0]["id"] == item_id
             md_text = by_id[4]["result"]["content"][0]["text"]
-            assert "## 本人备注" in md_text and "## ✦ AI 理解" in md_text
-            save_data = json.loads(by_id[5]["result"]["content"][0]["text"])
-            assert save_data["ok"] is True and save_data["total_ai_analyses"] == 2
+            assert "## 本人备注" in md_text
+            push_data = json.loads(by_id[5]["result"]["content"][0]["text"])
+            assert push_data["ok"] is True
 
-            # Delete one AI analysis via DELETE API
-            st_del, del_resp, _ = http_json(f"{base}/api/items/{item_id}/ai-analysis/{analysis_id}", method="DELETE", headers=auth_hdr)
-            assert st_del == 200 and del_resp["removed"] == 1 and len(del_resp["ai_analyses"]) == 1
-
-            print("PASS: cold-start server + auth gate + AI analysis API + Spotlight + MCP stdio")
+            print("PASS: cold-start server + auth gate + Spotlight + MCP stdio")
         finally:
             proc.terminate()
             try:

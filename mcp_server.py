@@ -141,19 +141,6 @@ def _format_item_markdown(item: dict[str, Any]) -> str:
             if txt:
                 lines.append(f"- {txt}")
 
-    ai_analyses = item.get("ai_analyses") or []
-    if ai_analyses:
-        lines.extend(["", "## ✦ AI 理解（已有写回）", ""])
-        for entry in ai_analyses:
-            hdr = entry.get("title") or "AI 理解"
-            meta = " · ".join(x for x in (entry.get("source_agent"), entry.get("model"), entry.get("updated_at")) if x)
-            lines.append(f"### {hdr} (`{entry.get('id')}`)")
-            if meta:
-                lines.append(f"_{meta}_")
-            lines.append("")
-            lines.append(str(entry.get("content") or "").strip())
-            lines.append("")
-
     assets = item.get("assets") or []
     if assets:
         lines.extend(["", "## 附件与媒体（按需调用 get_miso_media 获取下载地址）", ""])
@@ -198,7 +185,6 @@ def tool_list_miso_recent(args: dict[str, Any]) -> str:
             "status": it.get("status"),
             "tags": it.get("tags") or [],
             "user_note_count": it.get("user_note_count") or 0,
-            "ai_analysis_count": it.get("ai_analysis_count") or 0,
             "source_url": it.get("source_url"),
         })
         if len(filtered) >= limit:
@@ -262,28 +248,6 @@ def tool_get_miso_media(args: dict[str, Any]) -> str:
     }, ensure_ascii=False, indent=2)
 
 
-def tool_save_miso_ai_analysis(args: dict[str, Any]) -> str:
-    item_id = str(args.get("item_id") or "").strip()
-    content = str(args.get("content") or "").strip()
-    if not item_id or not content:
-        raise RuntimeError("item_id 和 content 不能为空")
-    payload = {
-        "content": content,
-        "title": str(args.get("title") or "").strip(),
-        "source_agent": str(args.get("source_agent") or "AI Agent").strip(),
-        "model": str(args.get("model") or "").strip(),
-        "tags": args.get("tags") if isinstance(args.get("tags"), list) else [],
-        "analysis_id": str(args.get("analysis_id") or "").strip(),
-    }
-    data = _api_request("POST", f"/api/items/{urllib.parse.quote(item_id, safe='')}/ai-analysis", body=payload)
-    return json.dumps({
-        "ok": True,
-        "item_id": item_id,
-        "analysis": data.get("analysis"),
-        "total_ai_analyses": len(data.get("ai_analyses") or []),
-    }, ensure_ascii=False, indent=2)
-
-
 def tool_create_miso_item(args: dict[str, Any]) -> str:
     text = str(args.get("text") or "").strip()
     title = str(args.get("title") or "").strip()
@@ -297,7 +261,7 @@ def tool_create_miso_item(args: dict[str, Any]) -> str:
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_miso_recent",
-        "description": "列出 Miso 最近收纳的记录摘要（含标题、作者、标签、备注数、AI 理解数与原始链接）。适合先浏览再按 ID 精读。",
+        "description": "列出 Miso 最近收纳的记录摘要（含标题、作者、标签、备注数与原始链接）。适合先浏览再按 ID 精读。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -310,7 +274,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "search_miso",
-        "description": "全文搜索 Miso 中的标题、标签、作者、本人备注、✦ AI 理解、框选 OCR、语音逐字稿与正文。",
+        "description": "全文搜索 Miso 中的标题、标签、作者、本人备注、框选 OCR、语音逐字稿与正文。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -322,7 +286,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_miso_item",
-        "description": "读取单条 Miso 记录的完整分层 Markdown（原作者文案 / 语音逐字稿 / 框选 OCR / ✦ AI 理解 / 本人备注）。90% 的总结、对比、续写任务应优先使用本工具。",
+        "description": "读取单条 Miso 记录的完整分层 Markdown（原作者文案 / 语音逐字稿 / 框选 OCR / 本人备注）。90% 的总结、对比、续写任务应优先使用本工具。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -340,23 +304,6 @@ TOOLS: list[dict[str, Any]] = [
                 "item_id": {"type": "string", "description": "Miso 记录 ID"},
             },
             "required": ["item_id"],
-        },
-    },
-    {
-        "name": "save_miso_ai_analysis",
-        "description": "将 AI 的总结、拆解、事实核查或短剧续写沉淀回写到 Miso 专属的「✦ AI 理解」分层中。严格不覆盖原作者文案和用户本人备注。",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "item_id": {"type": "string", "description": "Miso 记录 ID"},
-                "content": {"type": "string", "description": "Markdown 格式的 AI 理解正文"},
-                "title": {"type": "string", "description": "可选小标题（如「核心拆解」或「爽文续写结局」）"},
-                "source_agent": {"type": "string", "description": "写入来源智能体名称（如 Claude Code / Hermes / Codex）"},
-                "model": {"type": "string", "description": "使用的模型名称（可选）"},
-                "tags": {"type": "array", "items": {"type": "string"}, "description": "可选 AI 建议标签（不污染手动标签）"},
-                "analysis_id": {"type": "string", "description": "传入已有 analysis_id 可原位更新（可选）"},
-            },
-            "required": ["item_id", "content"],
         },
     },
     {
@@ -379,7 +326,6 @@ TOOL_HANDLERS = {
     "search_miso": tool_search_miso,
     "get_miso_item": tool_get_miso_item,
     "get_miso_media": tool_get_miso_media,
-    "save_miso_ai_analysis": tool_save_miso_ai_analysis,
     "create_miso_item": tool_create_miso_item,
 }
 

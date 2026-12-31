@@ -523,7 +523,7 @@
     const renderPreviewBlocks = (rawText, toks) => {
       if (!rawText) return '';
       return String(rawText).split(/\n\n+/).map((seg) => {
-        const m = seg.match(/^【(AI 理解|框选|转写|OCR|备注|正文|标签|作者|附件|标题)】\s*([\s\S]*)$/);
+        const m = seg.match(/^【(框选|转写|OCR|备注|正文|标签|作者|附件|标题)】\s*([\s\S]*)$/);
         if (m) {
           return `<div class="cr-spotlight-preview-block">${renderFieldBadge(m[1])}<span class="cr-spotlight-preview-body">${highlightText(m[2], toks)}</span></div>`;
         }
@@ -537,7 +537,6 @@
         ${host ? `<span>· ${escHtml(host)}</span>` : ''}
         ${item.has_asr ? '<span>· 含转写</span>' : ''}
         ${item.has_ocr ? '<span>· 含 OCR</span>' : ''}
-        ${item.has_ai ? '<span>· 含 AI 理解</span>' : ''}
       </div>
       ${item.cover_url
         ? `<img class="cr-spotlight-preview-cover" src="${escHtml(item.cover_url)}" alt="" loading="lazy" />`
@@ -1095,23 +1094,6 @@
 
     const wrap = document.createElement('div');
     wrap.className = 'cr-note-wrap';
-
-    const aiList = Array.isArray(detail?.ai_analyses) ? detail.ai_analyses : [];
-    if (aiList.length) {
-      const aiJump = document.createElement('button');
-      aiJump.type = 'button';
-      aiJump.className = 'cr-head-pill cr-ai-pill-jump';
-      aiJump.innerHTML = `<span class="cr-ai-spark">✦</span><span>AI 理解 · ${aiList.length}</span>`;
-      aiJump.addEventListener('click', () => {
-        const host = document.getElementById('crAiAnalysisHost');
-        if (host) {
-          host.querySelector('.cr-ai-list')?.classList.remove('hidden');
-          host.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      });
-      headPills.appendChild(aiJump);
-    }
-    window.__crRenderAiAnalyses?.(detail);
 
     const noteBtn = document.createElement('button');
     noteBtn.type = 'button';
@@ -4381,172 +4363,4 @@
 
   syncTitle();
   syncVisibility();
-})();
-
-/* Independent Layered ✦ AI Understanding Panel (never shares DOM with app.js #documentStream) */
-(() => {
-  const mediaPane = document.getElementById('mediaPane');
-  const stream = document.getElementById('documentStream');
-  if (!mediaPane || !stream) return;
-
-  let host = document.getElementById('crAiAnalysisHost');
-  if (!host) {
-    host = document.createElement('section');
-    host.id = 'crAiAnalysisHost';
-    host.className = 'cr-ai-section hidden';
-    host.setAttribute('aria-label', 'AI 理解');
-    stream.insertAdjacentElement('afterend', host);
-  }
-
-  const esc = (s) => String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
-  const renderInline = (line) => {
-    let out = esc(line);
-    out = out.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    out = out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-    out = out.replace(/(^|[^\w*])\*([^*\s][^*\n]*?)\*(?!\*)/g, '$1<em>$2</em>');
-    return out;
-  };
-
-  const renderMarkdown = (raw) => {
-    const lines = String(raw || '').split(/\r?\n/);
-    const parts = [];
-    let inList = false;
-    const closeList = () => {
-      if (inList) { parts.push('</ul>'); inList = false; }
-    };
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) {
-        closeList();
-        continue;
-      }
-      const h = trimmed.match(/^(#{1,4})\s+(.+)$/);
-      if (h) {
-        closeList();
-        const tag = h[1].length <= 2 ? 'h3' : 'h4';
-        parts.push(`<${tag}>${renderInline(h[2])}</${tag}>`);
-        continue;
-      }
-      const q = trimmed.match(/^>\s?(.*)$/);
-      if (q) {
-        closeList();
-        parts.push(`<blockquote>${renderInline(q[1])}</blockquote>`);
-        continue;
-      }
-      const li = trimmed.match(/^[-*•]\s+(.+)$/);
-      if (li) {
-        if (!inList) { parts.push('<ul>'); inList = true; }
-        parts.push(`<li>${renderInline(li[1])}</li>`);
-        continue;
-      }
-      closeList();
-      parts.push(`<p>${renderInline(trimmed)}</p>`);
-    }
-    closeList();
-    return parts.join('');
-  };
-
-  let lastRenderedKey = '';
-
-  const renderAiPanel = (detail) => {
-    const list = Array.isArray(detail?.ai_analyses) ? detail.ai_analyses : [];
-    const itemId = detail?.id || '';
-    if (!itemId || !list.length) {
-      host.classList.add('hidden');
-      host.innerHTML = '';
-      lastRenderedKey = '';
-      return;
-    }
-    const key = `${itemId}:${list.map((x) => `${x.id}:${x.updated_at}`).join(',')}`;
-    if (key === lastRenderedKey && !host.classList.contains('hidden')) return;
-    lastRenderedKey = key;
-
-    const cardsHtml = list.map((entry, idx) => {
-      const agent = esc(entry.source_agent || 'AI Agent');
-      const model = entry.model ? ` · ${esc(entry.model)}` : '';
-      const ts = entry.updated_at ? String(entry.updated_at).replace('T', ' ').slice(0, 16) : '';
-      const titleHtml = entry.title ? `<div class="cr-ai-card-title">${esc(entry.title)}</div>` : '';
-      return `
-        <article class="cr-ai-card" data-ai-id="${esc(entry.id)}">
-          <div class="cr-ai-card-head">
-            <div class="cr-ai-card-meta">
-              <span class="cr-ai-agent-pill">${agent}${model}</span>
-              ${ts ? `<span>${esc(ts)}</span>` : ''}
-            </div>
-            <div class="cr-ai-card-ops">
-              <button type="button" class="cr-ai-op-btn" data-ai-copy="${idx}">复制</button>
-              <button type="button" class="cr-ai-op-btn is-danger" data-ai-del="${esc(entry.id)}">删除</button>
-            </div>
-          </div>
-          ${titleHtml}
-          <div class="cr-ai-body">${renderMarkdown(entry.content)}</div>
-        </article>
-      `;
-    }).join('');
-
-    host.innerHTML = `
-      <div class="cr-ai-shell">
-        <button type="button" class="cr-ai-header" id="crAiToggleBtn" aria-expanded="true">
-          <span class="cr-ai-header-left">
-            <span class="cr-ai-spark">✦</span>
-            <span>AI 理解</span>
-            <span class="cr-ai-count">${list.length} 条</span>
-          </span>
-          <span class="cr-ai-chevron" id="crAiChevron">▾ 收起</span>
-        </button>
-        <div class="cr-ai-list" id="crAiList">${cardsHtml}</div>
-      </div>
-    `;
-    host.classList.remove('hidden');
-
-    const toggleBtn = host.querySelector('#crAiToggleBtn');
-    const listEl = host.querySelector('#crAiList');
-    const chevEl = host.querySelector('#crAiChevron');
-    toggleBtn?.addEventListener('click', () => {
-      const hidden = listEl.classList.toggle('hidden');
-      toggleBtn.setAttribute('aria-expanded', String(!hidden));
-      if (chevEl) chevEl.textContent = hidden ? '▸ 展开' : '▾ 收起';
-    });
-
-    host.querySelectorAll('[data-ai-copy]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.aiCopy);
-        const raw = list[idx]?.content || '';
-        navigator.clipboard?.writeText(raw).catch(() => {});
-        btn.textContent = '已复制';
-        setTimeout(() => { btn.textContent = '复制'; }, 1200);
-      });
-    });
-
-    host.querySelectorAll('[data-ai-del]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const aid = btn.dataset.aiDel;
-        if (!aid || !itemId) return;
-        btn.disabled = true;
-        try {
-          const res = await fetch(`/api/items/${encodeURIComponent(itemId)}/ai-analysis-delete`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: aid }),
-          });
-          if (res.ok) {
-            window.__crDetailCache?.delete(itemId);
-            const data = await res.json();
-            renderAiPanel({ ...detail, ai_analyses: data.ai_analyses || [] });
-          } else {
-            btn.disabled = false;
-          }
-        } catch {
-          btn.disabled = false;
-        }
-      });
-    });
-  };
-
-  window.__crRenderAiAnalyses = renderAiPanel;
 })();

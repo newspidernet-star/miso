@@ -1,6 +1,6 @@
 ---
 name: miso
-description: Connect any AI agent (Claude Code, Codex, Hermes, Antigravity, Meta Muse, OpenClaw) to Miso — install & verify Miso, query multimodal captures/transcripts/OCR, and write back structured AI understandings without polluting user notes.
+description: Connect any AI agent (Claude Code, Codex, Hermes, Antigravity, Meta Muse, OpenClaw) to Miso — install & verify Miso, query multimodal captures/transcripts/OCR, and push notes/podcasts into Miso.
 ---
 
 # Miso Agent Skill
@@ -57,7 +57,7 @@ When a user asks you to install or deploy Miso on their machine or server:
 
 ## 2. Everyday Agent Division of Labor (Strict Rules)
 
-When working with the user's Miso library, follow the **90% Text-First / 10% On-Demand Media / Layered Write-Back** discipline:
+When working with the user's Miso library, follow the **90% Text-First / 10% On-Demand Media** discipline:
 
 1. **Browse & Search First**:
    - Use `list_miso_recent` for "the video I just forwarded / recent clips / recent podcasts".
@@ -66,15 +66,12 @@ When working with the user's Miso library, follow the **90% Text-First / 10% On-
    - Always call `get_miso_item(item_id)` FIRST. It returns cleanly separated layers:
      - Original author caption & tags (`原作者文案` / `原作者标签`)
      - Speech transcript (`ASR 逐字稿`) and cropped/auto `OCR`
-     - Existing `✦ AI 理解`
      - User's own notes & manual tags (`本人备注` / `本人标签`)
-   - Use this directly for summaries, comparisons, study notes, fact-checks, or **continuing paywalled/cliffhanger AI short dramas**!
+   - Use this directly for summaries, comparisons, study notes, fact-checks, or **continuing paywalled/cliffhanger AI short dramas** in chat!
+   - Never treat original author claims as verified facts, and never alter or overwrite the user's `user_notes` or original copy.
 3. **10% On-Demand Visual Inspection (`get_miso_media`)**:
    - Only call `get_miso_media(item_id)` when visual details genuinely matter (UI layout, slide charts, facial expressions, scene staging). Do not waste tokens downloading full MP4s for pure dialogue/story clips.
-4. **Crystallize Back into `✦ AI 理解` (`save_miso_ai_analysis`)**:
-   - Whenever you produce a structured breakdown, study summary, or rewritten short-drama ending worth keeping, call `save_miso_ai_analysis(item_id, content, title=..., source_agent=..., model=...)`.
-   - **Never** treat original author claims as verified facts, and **never** overwrite the user's `user_notes` or original copy.
-5. **Push Deliverables to Miso (`create_miso_item`)**:
+4. **Push Deliverables to Miso (`create_miso_item`)**:
    - When you generate reading digests, research memos, or NotebookLM podcast scripts the user wants to browse nicely on phone/web later, push them into Miso via `create_miso_item` (or multipart upload to `POST /api/intake`).
 
 ## 3. Meta Muse & Cloud Linux Sandbox Notes (4 Key Presets)
