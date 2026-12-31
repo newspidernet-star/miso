@@ -670,6 +670,45 @@ def _capture_frame(source_id: str, timecode: str, do_ocr: bool, do_context: bool
     return {"ok": True, "source_id": source_id, "frame": entry}
 
 
+def _retry_failed(*, run: bool = False, include_stuck: bool = True, provider: str | None = None) -> dict[str, Any]:
+    """List or re-run failed (and optionally stuck processing) download/ASR jobs."""
+    import time as _t
+    now_ts = _t.time()
+    candidates: list[dict[str, Any]] = []
+    if JOBS_DIR.is_dir():
+        for jp in sorted(JOBS_DIR.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+            jd = read_json(jp)
+            if not isinstance(jd, dict):
+                continue
+            sid = str(jd.get("source_id") or jp.stem)
+            st = str(jd.get("state") or "")
+            err = jd.get("error") if isinstance(jd.get("error"), dict) else {}
+            is_failed = st in ("failed", "failed_asr", "failed_download")
+            is_stuck = include_stuck and st == "processing" and (now_ts - jp.stat().st_mtime > 900)
+            if not is_failed and not is_stuck:
+                continue
+            if err.get("retryable") is False:
+                continue
+            candidates.append({
+                "source_id": sid,
+                "state": "stuck_processing" if is_stuck else st,
+                "error_code": err.get("code") or ("E-ASR-STUCK" if is_stuck else "WORKER_ERROR"),
+                "message": err.get("user_message") or err.get("message") or ("处理超过 15 分钟疑似卡住" if is_stuck else ""),
+                "updated_at": jd.get("updated_at") or "",
+            })
+    retried: list[dict[str, Any]] = []
+    if run:
+        for item in candidates:
+            res = _process_job(item["source_id"], provider=provider)
+            retried.append({"source_id": item["source_id"], "ok": bool(res.get("ok")), "state": res.get("state")})
+    return {
+        "ok": True,
+        "count": len(candidates),
+        "candidates": candidates,
+        "retried": retried,
+    }
+
+
 def _test_providers() -> dict[str, Any]:
     asr_check = check_asr_provider()
     ocr_check = check_ocr_provider()
@@ -710,6 +749,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("run-next")
     sub.add_parser("test-providers")
+
+    p_retry = sub.add_parser("retry-failed", help="List or retry failed/stuck media download & ASR jobs")
+    p_retry.add_argument("--run", action="store_true", help="Actually re-process retryable failed jobs (default lists only)")
+    p_retry.add_argument("--provider", default="", help="Optional ASR provider override")
     return p
 
 
@@ -733,6 +776,8 @@ def main() -> None:
                     if jd.get("state") == "queued":
                         queued.append(str(jd.get("source_id") or jp.stem))
             res = _process_job(queued[0]) if queued else {"ok": True, "idle": True}
+        elif args.command == "retry-failed":
+            res = _retry_failed(run=args.run, provider=args.provider or None)
         elif args.command == "test-providers":
             res = _test_providers()
         else:

@@ -29,8 +29,21 @@ from .browser import DEFAULT_IDLE_URL, build_launch_kwargs, open_douyin_page
 APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_ROOT = Path(os.environ.get("MISO_DATA_ROOT", APP_ROOT / "data"))
 DOUYIN_DIR = DATA_ROOT / "douyin"
+LOGS_DIR = DATA_ROOT / "logs"
 DEFAULT_DB_PATH = DOUYIN_DIR / "collector.db"
 DEFAULT_WHITELIST_PATH = DOUYIN_DIR / "whitelist.json"
+DEFAULT_LOG_PATH = LOGS_DIR / "douyin.log"
+
+
+def log_event(message: str) -> None:
+    line = f"[{now_iso()}] {message}"
+    print(line, flush=True)
+    try:
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        with DEFAULT_LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except OSError:
+        pass
 
 AUTH_COOKIES = frozenset({"sessionid", "sessionid_ss", "sid_tt", "uid_tt", "uid_tt_ss"})
 DOUYIN_URL_RE = re.compile(r"https?://(?:v\.douyin\.com|www\.douyin\.com|www\.iesdouyin\.com)/[^\s<>\"'\]\)]+", re.I)
@@ -362,8 +375,18 @@ async def _is_logged_in(context) -> bool:
         return False
 
 
-async def scan_once(*, headless: bool | None = None, list_only: bool = False) -> dict[str, Any]:
-    """Wake Chromium, scan whitelisted DMs once, deliver new works, and exit cleanly (Route B)."""
+async def scan_once(
+    *,
+    headless: bool | None = None,
+    list_only: bool = False,
+    since_hours: float | None = None,
+) -> dict[str, Any]:
+    """Wake Chromium, scan whitelisted DMs once, deliver new works, and exit cleanly (Route B).
+
+    When `since_hours` is provided (e.g. `python -m douyin backfill --hours 24`),
+    temporarily sets the scan floor to `now - since_hours * 3600` so missed shares
+    during a login outage are backfilled cleanly while SQLite `delivered` prevents duplicates.
+    """
     try:
         from playwright.async_api import async_playwright
     except ImportError as exc:
@@ -373,6 +396,7 @@ async def scan_once(*, headless: bool | None = None, list_only: bool = False) ->
     store = CollectorStore()
     mode = (os.environ.get("MISO_DOUYIN_MODE") or "interval").strip().lower()
     delivered_ids: list[str] = []
+    skipped_seen = 0
     chats_found: list[dict[str, Any]] = []
 
     try:
@@ -384,15 +408,15 @@ async def scan_once(*, headless: bool | None = None, list_only: bool = False) ->
                 await asyncio.sleep(5.0)
                 logged_in = await _is_logged_in(ctx)
                 if not logged_in:
+                    log_event("WARN: Douyin session not logged in (needs_login)")
                     write_status({
                         "receiver_state": "needs_login",
                         "mode": mode,
                         "last_receive_check_at": now_iso(),
                         "whitelist_count": len(whitelist.raw),
                     })
-                    return {"ok": False, "logged_in": False, "error": "抖音账号尚未登录，请先运行 `python -m douyin login`"}
+                    return {"ok": False, "logged_in": False, "error": "抖音账号尚未登录，请先运行 `python -m douyin login` 或在 Miso 网页「抖音接收台」扫码"}
 
-                # Open message drawer trigger if IM store not yet hydrated
                 snapshot = await page.evaluate(_INSPECT_IM_JS)
                 if not snapshot.get("ok"):
                     await asyncio.sleep(4.0)
@@ -403,20 +427,23 @@ async def scan_once(*, headless: bool | None = None, list_only: bool = False) ->
                     return {"ok": True, "logged_in": True, "chats": chats_found}
 
                 if not whitelist.is_configured:
-                    print(
-                        "[Miso Douyin] MISO_DOUYIN_ALLOWED_SENDERS 为空，按安全白名单策略跳过所有私信。"
-                        "请先运行 `python -m douyin list-chats` 查看发件人并配置白名单。",
-                        flush=True,
+                    log_event(
+                        "WARN: MISO_DOUYIN_ALLOWED_SENDERS 为空，按安全白名单策略跳过所有私信。"
+                        "请先运行 `python -m douyin list-chats` 查看发件人并配置白名单。"
                     )
                 else:
-                    floor = store.floor_ts()
+                    floor = (time.time() - max(0.1, float(since_hours)) * 3600.0) if since_hours is not None else store.floor_ts()
                     for raw_msg in snapshot.get("messages") or []:
                         intake = extract_share_intake(raw_msg, whitelist, floor_ts=floor)
-                        if not intake or store.is_seen(intake["key"]):
+                        if not intake:
+                            continue
+                        if store.is_seen(intake["key"]):
+                            skipped_seen += 1
                             continue
                         draft_id = _post_to_miso(intake)
                         store.mark_delivered(intake, draft_id)
                         delivered_ids.append(draft_id)
+                        log_event(f"DELIVERED: msg={intake['msg_id']} sender={intake['sender_name'] or intake['sender_uid']} -> {draft_id}")
 
                 write_status({
                     "receiver_state": "active",
@@ -428,7 +455,9 @@ async def scan_once(*, headless: bool | None = None, list_only: bool = False) ->
                 return {
                     "ok": True,
                     "logged_in": True,
+                    "backfill_hours": since_hours,
                     "delivered": delivered_ids,
+                    "skipped_duplicates": skipped_seen,
                     "chat_count": len(chats_found),
                 }
             finally:
@@ -440,13 +469,13 @@ async def scan_once(*, headless: bool | None = None, list_only: bool = False) ->
 async def run_interval_loop() -> None:
     """Route B: 0 MB idle loop waking every MISO_DOUYIN_POLL_MINUTES."""
     poll_min = max(1, int(os.environ.get("MISO_DOUYIN_POLL_MINUTES", "10") or "10"))
-    print(f"[Miso Douyin] Route B (interval) started: scan every {poll_min} min, 0 MB RAM while idle.", flush=True)
+    log_event(f"START: Route B (interval) every {poll_min} min (0 MB idle)")
     while True:
         try:
             res = await scan_once()
-            print(f"[Miso Douyin] scan complete: {json.dumps(res, ensure_ascii=False)}", flush=True)
+            log_event(f"SCAN: {json.dumps(res, ensure_ascii=False)}")
         except Exception as exc:
-            print(f"[Miso Douyin] scan error: {exc}", flush=True)
+            log_event(f"ERROR: scan failed: {exc}")
         await asyncio.sleep(poll_min * 60)
 
 
@@ -460,10 +489,7 @@ async def run_realtime_loop() -> None:
     restart_hours = max(0.5, float(os.environ.get("MISO_DOUYIN_RESTART_HOURS", "2") or "2"))
     whitelist = WhitelistPolicy.from_env_and_file()
     store = CollectorStore()
-    print(
-        f"[Miso Douyin] Route A (realtime) started: CDP enabled, periodic graceful restart every {restart_hours}h.",
-        flush=True,
-    )
+    log_event(f"START: Route A (realtime) CDP enabled, graceful restart every {restart_hours}h")
     try:
         while True:
             cycle_start = time.monotonic()
@@ -486,9 +512,9 @@ async def run_realtime_loop() -> None:
                                     draft_id = _post_to_miso(intake)
                                     store.mark_delivered(intake, draft_id)
                                     last_draft = draft_id
-                                    print(f"[Miso Douyin] captured -> {draft_id}", flush=True)
+                                    log_event(f"CAPTURED: msg={intake['msg_id']} -> {draft_id}")
                             except Exception as exc:
-                                print(f"[Miso Douyin] poll warning: {exc}", flush=True)
+                                log_event(f"WARN: poll warning: {exc}")
                         write_status({
                             "receiver_state": "active" if logged_in else "needs_login",
                             "mode": "realtime",
@@ -499,7 +525,7 @@ async def run_realtime_loop() -> None:
                         await asyncio.sleep(15.0)
                 finally:
                     await ctx.close()
-            print("[Miso Douyin] performing scheduled graceful Chromium restart to reclaim SPA memory...", flush=True)
+            log_event("RESTART: scheduled graceful Chromium restart to reclaim SPA memory")
             await asyncio.sleep(2.0)
     finally:
         store.close()

@@ -22,7 +22,7 @@
     <a href="#安装与启动">安装与启动</a> ·
     <a href="#接入抖音私信转发">接入抖音</a> ·
     <a href="#连接-ai-智能体mcp">连接 MCP</a> ·
-    <a href="#设计取舍与资源实测">设计取舍与资源实测</a> ·
+    <a href="docs/setup-and-ops.md">运维与排障</a> ·
     <a href="docs/models.md">模型配置</a>
   </p>
 </div>
@@ -73,15 +73,15 @@
 
 ### 方式一：交给你的 AI 智能体协助部署（推荐）
 
-仓库内附带标准说明 [`skills/miso/SKILL.md`](skills/miso/SKILL.md)。把下面这段提示复制给 Claude Code、Codex、Hermes、Antigravity、Meta Muse 或 OpenClaw 即可：
+仓库内附带完整的引导式安装与运维说明 [`skills/miso/SKILL.md`](skills/miso/SKILL.md)。把下面这段提示复制给 Claude Code、Codex、Hermes、Antigravity、Meta Muse 或 OpenClaw，它会按你的系统环境安装、带你扫码登录抖音、锁定白名单，并学会后续怎么查日志、处理掉线和补扫漏收的视频：
 
 ```text
 请帮我部署仓库 https://github.com/newspidernet-star/miso 。
-先阅读仓库中的 skills/miso/SKILL.md 和 .env.example，然后按我的环境完成：
-1. 克隆仓库并安装依赖（默认使用本地 0-Key 方案 local_sherpa + local_rapidocr，或按我提供的 API 配置）；
-2. 生成 .env（如启用抖音私信转发请帮我配好 MISO_ENABLE_DOUYIN=1；如部署在公网服务器请生成强随机 MISO_AUTH_TOKEN）；
-3. 运行 python worker.py test-providers 检查依赖与模型配置；
-4. 启动服务并将 mcp_server.py 接入你的 MCP 配置。
+先完整阅读仓库中的 skills/miso/SKILL.md 和 .env.example，然后按流程一步步带我完成：
+1. 先问我运行环境、是否开启抖音私信转发、语音转写走默认 0-Key 本地还是已有 API；
+2. 帮我安装依赖、生成 .env（公网部署时生成强随机 MISO_AUTH_TOKEN）并跑通 python worker.py test-providers；
+3. 指导我完成抖音接收号扫码登录、转发测试视频锁定白名单，并跑通第一条入库；
+4. 帮我把 mcp_server.py 接入你的 MCP 配置，并记住掉线重登、补扫漏发（backfill）与查日志的方法。
 ```
 
 ### 方式二：手动安装
@@ -119,6 +119,17 @@ MISO_DOUYIN_POLL_MINUTES=10
 3. **登录接收号**：运行 `python -m douyin login` 扫码登录；如果部署在无桌面的 Linux 服务器上，可以直接在 Miso 网页右上角「系统体检 → 抖音接收台」里原地扫码或拖动滑块完成验证。
 4. **锁定发送人白名单**：运行 `python -m douyin list-chats` 查看私信会话，把允许自动收纳的账号（例如你自己的主力号）填进 `.env` 的 `MISO_DOUYIN_ALLOWED_SENDERS`。**白名单为空时默认拒收所有消息**，避免陌生人私信和系统通知混进资料库。
 5. **启动采集**：`python -m douyin run`
+
+### 掉线重登、补扫漏发与日常排障
+
+| 常见需求 | 命令 / 入口 |
+|---|---|
+| 抖音登录过期或弹滑块 | 网页右上角「系统体检 → 抖音接收台」原地扫码/拖滑块（桌面端亦可运行 `python -m douyin login`） |
+| 掉线期间漏收的视频补扫（自动去重） | `python -m douyin backfill --hours 24`（或直接重新转发） |
+| 查看抖音采集状态与最近日志 | `python -m douyin status` / `python -m douyin logs -n 50` |
+| 查看并重试失败的下载或语音转写 | `python worker.py retry-failed` / `python worker.py retry-failed --run` |
+
+完整的安装细节、`systemd` 后台常驻模板与错误码速查见 **[`docs/setup-and-ops.md`](docs/setup-and-ops.md)**。
 
 *(如果不使用抖音转发，保持 `MISO_ENABLE_DOUYIN=0` 即可，Miso 会自动隐藏抖音接收台入口，作为纯多模态资料箱运行。)*
 

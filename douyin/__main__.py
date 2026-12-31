@@ -35,6 +35,7 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 from douyin.collector import (  # noqa: E402
+    DEFAULT_LOG_PATH,
     WhitelistPolicy,
     run_interval_loop,
     run_login_session,
@@ -50,7 +51,13 @@ def main() -> None:
 
     sub.add_parser("login", help="Launch Chromium for QR login (persists cookies locally)")
     sub.add_parser("list-chats", help="List recent DM senders so you can pick whitelist entries")
-    sub.add_parser("status", help="Show collector status and sender whitelist")
+    sub.add_parser("status", help="Show collector status, log path, and sender whitelist")
+
+    p_bf = sub.add_parser("backfill", help="Scan and backfill missed whitelisted forwards from the last N hours")
+    p_bf.add_argument("--hours", type=float, default=24.0, help="Lookback window in hours (default: 24)")
+
+    p_logs = sub.add_parser("logs", help="Print the last N lines of data/logs/douyin.log")
+    p_logs.add_argument("-n", "--lines", type=int, default=40)
 
     p_run = sub.add_parser("run", help="Run the collector (interval or realtime mode)")
     p_run.add_argument("--mode", choices=["interval", "realtime"], default="")
@@ -68,9 +75,23 @@ def main() -> None:
             "whitelist_configured": wl.is_configured,
             "allowed_senders": wl.raw,
             "status_file": str(st_path),
+            "log_file": str(DEFAULT_LOG_PATH),
             "status": st,
         }, ensure_ascii=False, indent=2))
         return
+
+    if args.command == "logs":
+        if not DEFAULT_LOG_PATH.is_file():
+            print(f"No log file yet at {DEFAULT_LOG_PATH}")
+            return
+        lines = DEFAULT_LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()
+        print("\n".join(lines[-max(1, args.lines):]))
+        return
+
+    if args.command == "backfill":
+        res = asyncio.run(scan_once(since_hours=args.hours))
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        sys.exit(0 if res.get("ok") else 1)
 
     if args.command == "login":
         asyncio.run(run_login_session())

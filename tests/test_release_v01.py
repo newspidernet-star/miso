@@ -103,7 +103,44 @@ def test_providers_selfcheck() -> None:
     data = json.loads(proc.stdout)
     assert data["ok"] is True
     assert "asr" in data and "ocr" in data
-    print("PASS: worker test-providers")
+
+    # Verify worker retry-failed lists retryable failed jobs and skips non-retryable ones
+    with tempfile.TemporaryDirectory(prefix="miso-retry-test-") as tmp:
+        root = Path(tmp)
+        jobs = root / "intake" / "jobs"
+        jobs.mkdir(parents=True, exist_ok=True)
+        (jobs / "wx-20261231-fail01.json").write_text(json.dumps({
+            "source_id": "wx-20261231-fail01",
+            "state": "failed",
+            "error": {"code": "WORKER_PROCESS_ERROR", "user_message": "network timeout", "retryable": True},
+        }), encoding="utf-8")
+        (jobs / "wx-20261231-unavail02.json").write_text(json.dumps({
+            "source_id": "wx-20261231-unavail02",
+            "state": "failed_source_unavailable",
+            "error": {"code": "DOUYIN_SOURCE_UNAVAILABLE", "user_message": "deleted", "retryable": False},
+        }), encoding="utf-8")
+        env = os.environ.copy()
+        env["MISO_DATA_ROOT"] = str(root)
+        env["COW_REVIEW_COW_ROOT"] = str(root)
+        env["COW_REVIEW_JOBS_DIR"] = str(jobs)
+        rproc = subprocess.run(
+            [sys.executable, str(REPO / "worker.py"), "retry-failed"],
+            capture_output=True, text=True, env=env, timeout=20, check=False,
+        )
+        assert rproc.returncode == 0, f"retry-failed error: {rproc.stdout} {rproc.stderr}"
+        rdata = json.loads(rproc.stdout)
+        assert rdata["ok"] is True and rdata["count"] == 1
+        assert rdata["candidates"][0]["source_id"] == "wx-20261231-fail01"
+
+    # Verify douyin status & logs CLI run cleanly
+    dproc = subprocess.run(
+        [sys.executable, "-m", "douyin", "status"],
+        cwd=str(REPO), capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert dproc.returncode == 0, f"douyin status failed: {dproc.stderr}"
+    ddata = json.loads(dproc.stdout)
+    assert "log_file" in ddata and "whitelist_configured" in ddata
+    print("PASS: worker test-providers + retry-failed + douyin status")
 
 
 def test_cold_start_server_auth_ai_and_mcp() -> None:
