@@ -14,12 +14,21 @@
    - Windows：`winget install Gyan.FFmpeg`
    - macOS：`brew install ffmpeg`
    - Ubuntu / Debian：`sudo apt update && sudo apt install -y ffmpeg`
-2. **克隆与配置**：
+2. **克隆并在独立 `.venv` 中安装依赖**（不污染系统全局 Python，也避免 Ubuntu/Debian/macOS 出现 `PEP 668` 报错）：
    ```bash
    git clone https://github.com/newspidernet-star/miso.git
    cd miso
    cp .env.example .env
+
+   # macOS / Linux
+   python3 -m venv .venv
+   source .venv/bin/activate
    pip install -r requirements.txt
+
+   # Windows (PowerShell)
+   # python -m venv .venv
+   # .\.venv\Scripts\Activate.ps1
+   # pip install -r requirements.txt
    ```
 3. **编辑 `.env` 的 4 个关键项**：
    - `MISO_AUTH_TOKEN`：仅本机 `127.0.0.1` 使用可留空；**准备公网访问时务必填入高强度随机口令**。

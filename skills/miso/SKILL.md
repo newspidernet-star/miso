@@ -26,16 +26,24 @@ Before installing, ask the user these 3 brief questions in one message:
 1. **Check prerequisites**:
    - Python 3.10+ (`python --version` / `python3 --version`)
    - `ffmpeg` (`ffmpeg -version`). If missing, guide or install via `winget install Gyan.FFmpeg` (Windows), `brew install ffmpeg` (macOS), or `sudo apt install -y ffmpeg` (Debian/Ubuntu).
-2. **Install dependencies**:
+2. **Create an isolated `.venv` and install dependencies** (NEVER `pip install` into global system Python — avoids PEP 668 errors on modern Ubuntu/Debian/macOS and keeps uninstall/re-test clean):
    - Core Web server (`server.py`), intake store (`intake.py`), and MCP server (`mcp_server.py`) require **zero** third-party Python packages.
-   - Install worker / OCR / optional Douyin dependencies:
+   - Create and use a local virtual environment inside the repository:
      ```bash
-     pip install -r requirements.txt
+     # macOS / Linux
+     python3 -m venv .venv
+     .venv/bin/pip install -r requirements.txt
+
+     # Windows (PowerShell / CMD)
+     python -m venv .venv
+     .venv\Scripts\pip install -r requirements.txt
      ```
-   - If Douyin is enabled, install Playwright's Chromium binary:
+   - If Douyin is enabled, install Playwright's Chromium binary via the venv:
      ```bash
-     playwright install chromium
+     # macOS / Linux: .venv/bin/playwright install chromium
+     # Windows:       .venv\Scripts\playwright install chromium
      ```
+   - Use `.venv/bin/python` (macOS/Linux) or `.venv\Scripts\python.exe` (Windows) for all subsequent `worker.py`, `server.py`, `douyin`, and `mcp_server.py` commands.
 3. **Create `.env` from `.env.example`**:
    - **Local loopback (`127.0.0.1`)**: leave `MISO_AUTH_TOKEN=` empty for zero-friction access.
    - **LAN or public server**: ALWAYS generate a strong random `MISO_AUTH_TOKEN` (e.g., 24+ random characters) and share it securely with the user!

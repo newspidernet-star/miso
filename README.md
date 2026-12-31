@@ -93,7 +93,9 @@ git clone https://github.com/newspidernet-star/miso.git
 cd miso
 cp .env.example .env
 
-# 安装默认本地 0-Key 语音转写、OCR 与 Playwright 依赖
+# 建议使用独立 .venv 虚拟环境，不污染全局 Python
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   macOS / Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
 # 检查环境并启动
@@ -101,7 +103,7 @@ python worker.py test-providers
 python server.py --host 127.0.0.1 --port 8788
 ```
 
-Windows 可直接运行 `start-miso.bat`，macOS / Linux 可运行 `./start-miso.sh`。
+Windows 可直接运行 `start-miso.bat`，macOS / Linux 可运行 `./start-miso.sh`（两者均会自动优先使用 `.venv` 中的 Python）。
 
 ## 接入抖音私信转发
 
