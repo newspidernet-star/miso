@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/miso-logo.svg" alt="Miso Logo" width="280" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/miso-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/miso-logo.svg" />
+    <img src="assets/miso-logo.svg" alt="Miso Logo" width="210" />
+  </picture>
 </p>
 
 <h1 align="center">Miso</h1>

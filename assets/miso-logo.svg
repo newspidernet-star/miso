@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="84" viewBox="0 0 320 84" fill="none" role="img" aria-label="Miso">
-  <rect width="320" height="84" rx="18" fill="#F8F9FB"/>
-  <g transform="translate(66, 22)">
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" fill="none" role="img" aria-label="Miso">
+  <g transform="translate(2, 2)">
     <svg width="64" height="39" viewBox="0 0 56 34" fill="none">
       <defs>
         <linearGradient id="misoLogoGrad" x1="2" y1="2" x2="54" y2="32" gradientUnits="userSpaceOnUse">
