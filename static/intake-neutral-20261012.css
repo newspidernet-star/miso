@@ -1,0 +1,85 @@
+/* Intake only: override the legacy green theme without changing the review desk. */
+#intakeDialog {
+  --text: #25292e;
+  --muted: #68717a;
+  --line: rgba(37, 43, 49, .11);
+  --panel2: #eceef0;
+  --green: #596777;
+  --green2: #34383d;
+  color: var(--text);
+  border-color: var(--line);
+}
+#intakeDialog::backdrop { background: rgba(54, 61, 68, .46); }
+#intakeDialog .intake-source-icon {
+  background: #e9edf1;
+  color: #596777;
+}
+#intakeDialog .intake-source-card p,
+#intakeDialog .upload-source-card small,
+#intakeDialog .intake-footer small { color: var(--muted); }
+#intakeDialog #chooseIntakeFiles {
+  background: #eceef0;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+#intakeDialog #chooseIntakeFiles:hover { background: #e2e6ea; }
+#intakeDialog #intakeDropzone:hover,
+#intakeDialog #intakeDropzone:focus-visible {
+  background: #eef1f4;
+  border-color: #cbd1d7;
+  box-shadow: none;
+}
+#intakeDialog .intake-details {
+  background: #f4f5f6;
+  border-color: var(--line);
+}
+#intakeDialog .intake-details summary { color: #4f5862; }
+#intakeDialog .intake-details summary:hover { background: #e9edf1; }
+#intakeDialog .intake-meta-grid label { color: var(--muted); }
+#intakeDialog .intake-meta-grid input,
+#intakeDialog .intake-meta-grid textarea,
+#intakeDialog #intakeText {
+  background: #fff;
+  color: var(--text);
+  border-color: #d0d0d0;
+  caret-color: var(--text);
+}
+#intakeDialog input::placeholder,
+#intakeDialog textarea::placeholder { color: #68717a; opacity: 1; }
+#intakeDialog .intake-meta-grid input:focus,
+#intakeDialog .intake-meta-grid textarea:focus,
+#intakeDialog #intakeText:focus {
+  border-color: #707070;
+  box-shadow: none;
+}
+#intakeDialog :is(button, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #707070;
+  outline-offset: 3px;
+}
+#intakeDialog #intakeDropzone.dragover {
+  background: #eef1f4;
+  border-color: #596777;
+  box-shadow: inset 0 0 0 1px #596777;
+}
+#intakeDialog .intake-file-list { background: #f4f5f6; border-color: var(--line); }
+#intakeDialog .intake-file-row { background: #fff; color: var(--text); }
+#intakeDialog .intake-file-row > i { background: #e9edf1; color: #596777; }
+#intakeDialog .intake-file-row small { color: var(--muted); }
+#intakeDialog .intake-file-row button { color: var(--muted); }
+#intakeDialog .intake-file-row button:hover { background: #f8ecee; color: #a94d54; }
+#intakeDialog .intake-footer button { color: var(--text); }
+#intakeDialog #cancelIntake:hover { background: #dce1e6; }
+#intakeDialog #submitIntake {
+  background: #34383d;
+  color: #fff;
+  opacity: 1;
+}
+#intakeDialog #submitIntake:not(:disabled):hover { background: #25292e; }
+#intakeDialog #submitIntake:disabled {
+  background: #e0e4e8;
+  color: #68717a;
+  opacity: 1;
+  cursor: default;
+}
+#intakeDialog #submitIntake.busy { background: #4f5862; color: #fff; cursor: wait; }
+#intakeDialog ::selection { background: #dce2e8; color: #25292e; }

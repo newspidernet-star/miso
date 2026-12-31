@@ -1,0 +1,11 @@
+# Miso Core Web Server (`server.py`), Intake Store (`intake.py`),
+# and MCP Server (`mcp_server.py`) require ZERO third-party Python packages!
+
+# --- Zero-Key Local Speech-to-Text (default: MISO_ASR_PROVIDER=local_sherpa) ---
+sherpa-onnx>=1.10.0
+
+# --- Zero-Key Local OCR (default: MISO_OCR_PROVIDER=local_rapidocr) ---
+rapidocr-onnxruntime>=1.3.0
+
+# --- Optional: Douyin link download & DM collector (run `playwright install chromium`) ---
+playwright>=1.48.0

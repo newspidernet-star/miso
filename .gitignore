@@ -1,0 +1,15 @@
+# Local runtime data, models & secrets
+data/
+models/
+.env
+.env.local
+backups/
+*.db
+*.sqlite3
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
